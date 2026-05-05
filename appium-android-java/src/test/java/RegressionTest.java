@@ -15,14 +15,18 @@
  */
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.appium.java_client.android.AndroidDriver;
 import io.appium.java_client.android.options.UiAutomator2Options;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.Collections;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.Cookie;
 
 public class RegressionTest {
 
@@ -60,8 +64,41 @@ public class RegressionTest {
     assertEquals("Google", driver.getTitle());
   }
 
+  /**
+   * Reproduces bug 482402922: Network.clearBrowserCookies does not clear cookies on Chrome for Android.
+   * 
+   * Steps:
+   * 1. Navigate to google.com.
+   * 2. Set a test cookie.
+   * 3. Verify the cookie is present.
+   * 4. Clear all cookies (this should trigger the CDP command Network.clearBrowserCookies when using ChromeDriver).
+   * 5. Verify the cookie is gone.
+   * 
+   * Expected result: The cookie should be null after clearing.
+   * Actual result (if bug exists): The cookie remains present, and assertNull fails.
+   */
   @Test
   public void ISSUE_REPRODUCTION() {
-    // Add test reproducing the issue here.
+    // 1. Navigate to a page
+    driver.get("https://www.google.com");
+
+    // 2. Set a cookie
+    Cookie cookie = new Cookie("repro_cookie", "repro_value");
+    driver.manage().addCookie(cookie);
+
+    // 3. Verify the cookie is set
+    Cookie retrievedCookie = driver.manage().getCookieNamed("repro_cookie");
+    assertNotNull(retrievedCookie, "Cookie should be set before clearing");
+
+    // 4. Clear browser cookies.
+    // driver.manage().deleteAllCookies() in ChromeDriver is implemented via CDP Network.clearBrowserCookies.
+    // Bug 482402922 reports that this command fails on Android despite returning success.
+    driver.manage().deleteAllCookies();
+
+    // 5. Verify the cookie is GONE
+    Cookie afterClearCookie = driver.manage().getCookieNamed("repro_cookie");
+    
+    // If the bug exists, afterClearCookie will NOT be null, causing this assertion to fail.
+    assertNull(afterClearCookie, "Cookie should be cleared after deleteAllCookies()");
   }
 }
